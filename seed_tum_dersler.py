@@ -1,5 +1,4 @@
 import json
-from app import app
 from models import db, Subject, Topic, Question, Progress, Problem
 
 # --- TÜM DERSLER VE SORULAR ---
@@ -117,6 +116,7 @@ PROBLEMS = [
 
 
 def run():
+    from app import app
     with app.app_context():
         print("Veritabanı temizleniyor...")
         Progress.query.delete()
@@ -173,14 +173,14 @@ def run():
 
 
 def seed_all():
-    """Uygulama başlarken çağrılacak fonksiyon."""
+    from app import app
+    from models import Subject
     with app.app_context():
         if Subject.query.count() == 0:
             run()
             print("Veritabanı otomatik olarak dolduruldu.")
         else:
             print("Veritabanı zaten dolu, seed atlanıyor.")
-
 
 if __name__ == "__main__":
     seed_all()

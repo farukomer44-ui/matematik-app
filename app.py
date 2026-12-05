@@ -1,7 +1,6 @@
 from dotenv import load_dotenv
 from flask import Flask, render_template, jsonify, send_from_directory
 import os
-from seed_tum_dersler import seed_all
 from models import db, Subject, Topic, Progress
 
 load_dotenv()
@@ -29,6 +28,7 @@ with app.app_context():
     # Rozetleri hazırla
     from services.achievements import seed_badges
     seed_badges()
+    from seed_tum_dersler import seed_all
 
 # 3. BLUEPRINT'LER (app tanımlandıktan SONRA) EKLENİR
 from routes.practice import practice_bp
