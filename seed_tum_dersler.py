@@ -116,7 +116,9 @@ def run():
 
 
 if __name__ == "__main__":
-# Dosyanın en altını şu şekilde değiştirin:
+# ... (üstteki PROBLEMS listesi ve run() fonksiyonu aynı kalacak) ...
+
+# Dosyanın en altına eklenecek kısım:
 def seed_all():
     """Uygulama başlarken çağrılacak fonksiyon."""
     with app.app_context():
