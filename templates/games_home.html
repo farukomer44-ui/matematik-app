@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Oyunlar</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="container">
+    <header class="practice-header">
+      <a href="/" class="back">← Ana Sayfa</a>
+      <span class="topic-title">Oyunlar</span>
+      <span></span>
+    </header>
+
+    <section class="cards">
+      <div class="card" style="background: linear-gradient(135deg, #dbeafe, #bfdbfe);">
+        <h2>🧠 Hafıza Kartları</h2>
+        <p style="font-size: .85rem; color: #6b7280; margin-bottom: 12px;">İşlemleri sonuçlarıyla eşleştir</p>
+        <a href="/oyunlar/hafiza" class="start-btn" style="display: block; line-height: 48px; text-decoration: none;">Oyna</a>
+      </div>
+
+      <div class="card" style="background: linear-gradient(135deg, #dcfce7, #bbf7d0);">
+        <h2>⚡ Doğru/Yanlış</h2>
+        <p style="font-size: .85rem; color: #6b7280; margin-bottom: 12px;">30 saniyede kaç doğru?</p>
+        <a href="/oyunlar/dogru-yanlis" class="start-btn" style="display: block; line-height: 48px; text-decoration: none;">Oyna</a>
+      </div>
+
+      <div class="card" style="background: linear-gradient(135deg, #fce7f3, #fbcfe8);">
+        <h2>🎈 Balon Patlatma</h2>
+        <p style="font-size: .85rem; color: #6b7280; margin-bottom: 12px;">Doğru cevabı taşıyan balonu patlat</p>
+        <a href="/oyunlar/balon" class="start-btn" style="display: block; line-height: 48px; text-decoration: none;">Oyna</a>
+      </div>
+      <div class="card" style="background: linear-gradient(135deg, #fce7f3, #fbcfe8);">
+        <h2>🧮 4 İşlem Ustası</h2>
+        <p style="font-size: .85rem; color: #6b7280; margin-bottom: 12px;">Toplama, çıkarma, çarpma, bölme</p>
+        <a href="/oyunlar/4-islem" class="start-btn" style="display: block; line-height: 48px; text-decoration: none;">Oyna</a>
+      </div>
+      <div class="card" style="background: linear-gradient(135deg, #e0f2fe, #bae6fd);">
+        <h2>🧩 Problem Ustası</h2>
+        <p style="font-size: .85rem; color: #6b7280; margin-bottom: 12px;">Adım adım problem çözme</p>
+        <a href="/oyunlar/problem" class="start-btn" style="display: block; line-height: 48px; text-decoration: none;">Oyna</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

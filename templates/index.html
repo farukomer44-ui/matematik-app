@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Öğrenme Arkadaşım</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+  <main class="container">
+    <h1>Merhaba! Hangi derse çalışalım?</h1>
+
+    <div style="text-align: center; margin-bottom: 16px;">
+      <a href="/istatistik" style="color: #4f46e5; text-decoration: none; font-weight: 600;">📊 İstatistiklerimi Gör</a>
+    </div>
+
+    <!-- Günlük Hedef Kartı -->
+    <div class="daily-goal-card">
+      <h3>🎯 Bugünkü Hedef</h3>
+      <p>Bugün <strong id="daily-count">0</strong> soru çöz</p>
+    </div>
+
+    <section class="cards">
+      {% for s in subjects %}
+        <div class="card">
+          <h2>{{ s.name }}</h2>
+          <button class="start-btn" data-slug="{{ s.slug }}">Başla</button>
+        </div>
+      {% else %}
+        <p>Henüz ders eklenmemiş. Önce <code>python seed.py</code> çalıştırın.</p>
+      {% endfor %}
+
+      <div class="card" style="background: linear-gradient(135deg, #fef3c7, #fde68a);">
+        <h2>🎮 Oyunlar</h2>
+        <a href="/oyunlar" class="start-btn" style="display: block; line-height: 48px; text-decoration: none;">Oyna</a>
+      </div>
+    </section>
+
+    <section id="topic-list"></section>
+
+    <div style="text-align: center; margin-top: 48px; font-size: 0.8rem;">
+      <a href="/admin" style="color: #9ca3af; text-decoration: none;">⚙️ Soru Yönetimi</a>
+    </div>
+  </main>
+
+  <script>
+    document.querySelectorAll(".start-btn").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const slug = btn.dataset.slug;
+        const res = await fetch("/api/subjects/" + slug + "/topics");
+        const topics = await res.json();
+        const list = document.getElementById("topic-list");
+        list.innerHTML = "<h2>Konular</h2>";
+        topics.forEach(function (t) {
+          const a = document.createElement("a");
+          a.className = "topic-item";
+          a.href = "/practice/" + t.id;
+          a.textContent = t.unit + " — " + t.title + " (Seviye " + t.difficulty + ")";
+          list.appendChild(a);
+        });
+      });
+    });
+
+    fetch("/api/daily-goal")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        const el = document.getElementById("daily-count");
+        if (el) el.textContent = d.count;
+      })
+      .catch(function (err) { console.error("Günlük hedef yüklenemedi:", err); });
+  </script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js')
+        .then(reg => console.log('Service Worker kaydedildi.'))
+        .catch(err => console.log('Service Worker kaydedilemedi.', err));
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ topic.title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="container practice">
+    <header class="practice-header">
+      <a href="/" class="back">← Geri</a>
+      <span class="topic-title">{{ topic.title }}</span>
+      <span id="level-badge" class="badge">Seviye 1</span>
+    </header>
+
+    <div id="status-bar" class="status-bar">
+      <span id="progress-text">Soru: 1 / 10</span>
+      <span id="score-text" class="score-text">✅ 0 &nbsp; ❌ 0</span>
+    </div>
+
+    <div id="quiz-area">
+      <section class="question-area">
+        <p id="question-text" class="question-text">Yükleniyor…</p>
+      </section>
+      <section id="choices" class="choices"></section>
+      <section id="feedback" class="feedback"></section>
+      <button id="next-btn" class="next-btn hidden">Sonraki Soru →</button>
+    </div>
+
+    <div id="result-area" class="result-area hidden">
+      <h2>Test Bitti! 🎉</h2>
+      <div class="result-stats">
+        <p>Toplam Soru: <strong>10</strong></p>
+        <p>Doğru: <strong id="res-correct" style="color: #16a34a;">0</strong></p>
+        <p>Yanlış: <strong id="res-wrong" style="color: #dc2626;">0</strong></p>
+        <p class="score-big">Puan: <strong id="res-score">0</strong> / 100</p>
+      </div>
+      <button onclick="window.location.reload()" class="submit-btn" style="margin-bottom: 12px;">Tekrar Dene</button>
+      <a href="/" class="next-btn" style="text-decoration: none; display: block; text-align: center;">Ana Sayfaya Dön</a>
+    </div>
+  </main>
+
+  <script>
+    const topicId = {{ topic.id }};
+    const TOTAL_QUESTIONS = 10;
+    let currentQuestion = null;
+    let answered = false;
+    let currentQIndex = 1;
+    let correctCount = 0;
+    let wrongCount = 0;
+
+    const DICTIONARY = {
+      "cat": "kedi", "dog": "köpek", "bird": "kuş", "fish": "balık", "elephant": "fil",
+      "rabbit": "tavşan", "horse": "at", "cow": "inek", "lion": "aslan", "bear": "ayı",
+      "red": "kırmızı", "blue": "mavi", "green": "yeşil", "black": "siyah",
+      "white": "beyaz", "pink": "pembe", "yellow": "sarı", "orange": "turuncu",
+      "one": "bir", "two": "iki", "three": "üç", "four": "dört", "five": "beş",
+      "six": "altı", "seven": "yedi", "eight": "sekiz", "nine": "dokuz", "ten": "on",
+      "eleven": "on bir", "twelve": "on iki", "thirteen": "on üç", "fifteen": "on beş",
+      "twenty": "yirmi", "thirty": "otuz", "mother": "anne", "father": "baba",
+      "brother": "erkek kardeş", "sister": "kız kardeş", "grandmother": "büyükanne",
+      "grandfather": "büyükbaba", "uncle": "amca / dayı", "cousin": "kuzen",
+      "apple": "elma", "banana": "muz", "strawberry": "çilek", "grape": "üzüm",
+      "watermelon": "karpuz", "carrot": "havuç", "tomato": "domates"
+    };
+
+    const qText = document.getElementById("question-text");
+    const choicesEl = document.getElementById("choices");
+    const feedback = document.getElementById("feedback");
+    const nextBtn = document.getElementById("next-btn");
+    const levelBadge = document.getElementById("level-badge");
+    const progressText = document.getElementById("progress-text");
+    const scoreText = document.getElementById("score-text");
+    const quizArea = document.getElementById("quiz-area");
+    const resultArea = document.getElementById("result-area");
+
+    function updateStatusBar() {
+      progressText.textContent = "Soru: " + currentQIndex + " / " + TOTAL_QUESTIONS;
+      scoreText.innerHTML = "✅ " + correctCount + " &nbsp; ❌ " + wrongCount;
+    }
+
+    function showTooltip(el, meaning) {
+      const old = document.querySelector(".word-tooltip");
+      if (old) old.remove();
+      const tip = document.createElement("div");
+      tip.className = "word-tooltip";
+      tip.textContent = "🇹🇷 " + meaning;
+      document.body.appendChild(tip);
+      const rect = el.getBoundingClientRect();
+      tip.style.left = (rect.left + rect.width / 2) + "px";
+      tip.style.top = (rect.top - 40) + "px";
+      setTimeout(function () { tip.remove(); }, 2000);
+    }
+
+    function showBadgeToast(badge) {
+      const toast = document.createElement("div");
+      toast.className = "badge-toast";
+      toast.innerHTML = '<div style="font-size: 2.5rem;">' + badge.icon + '</div>' +
+        '<div style="font-weight: 800; font-size: 1.1rem;">' + badge.name + '</div>' +
+        '<div style="font-size: 0.85rem; color: #e5e7eb; text-align: center;">' + badge.description + '</div>';
+      document.body.appendChild(toast);
+      setTimeout(function () { toast.classList.add("show"); }, 50);
+      setTimeout(function () {
+        toast.classList.remove("show");
+        setTimeout(function () { toast.remove(); }, 500);
+      }, 3500);
+    }
+
+    async function loadQuestion() {
+      if (currentQIndex > TOTAL_QUESTIONS) {
+        showResults();
+        return;
+      }
+
+      answered = false;
+      updateStatusBar();
+      feedback.textContent = "";
+      feedback.className = "feedback";
+      nextBtn.classList.add("hidden");
+      choicesEl.innerHTML = "";
+      qText.textContent = "Yükleniyor…";
+
+      try {
+        const res = await fetch("/api/practice/" + topicId + "/question");
+        if (!res.ok) throw new Error("Sunucu hatası: " + res.status);
+        currentQuestion = await res.json();
+
+        const text = currentQuestion.content.text;
+        qText.innerHTML = "";
+        const parts = text.split(/(\s+|[,.;:?!()'"]+)/);
+        parts.forEach(function (part) {
+          const cleanWord = part.toLowerCase().replace(/[^a-z]/g, "");
+          if (DICTIONARY[cleanWord]) {
+            const span = document.createElement("span");
+            span.className = "clickable-word";
+            span.textContent = part;
+            span.addEventListener("click", function () { showTooltip(span, DICTIONARY[cleanWord]); });
+            qText.appendChild(span);
+          } else {
+            qText.appendChild(document.createTextNode(part));
+          }
+        });
+
+        levelBadge.textContent = "Seviye " + currentQuestion.difficulty;
+
+        const choices = currentQuestion.content.choices || [];
+        choices.forEach(function (choice) {
+          const btn = document.createElement("button");
+          btn.className = "choice-btn";
+          btn.textContent = choice;
+          btn.addEventListener("click", function () { submitAnswer(choice, btn); });
+          choicesEl.appendChild(btn);
+        });
+      } catch (err) {
+        console.error("Soru yüklenirken hata:", err);
+        qText.textContent = "Soru yüklenemedi. Lütfen sayfayı yenileyin.";
+        feedback.textContent = "Hata: " + err.message;
+        feedback.className = "feedback wrong";
+      }
+    }
+
+    async function submitAnswer(choice, btn) {
+      if (answered) return;
+      answered = true;
+
+      const payload = { answer: choice };
+      if (currentQuestion.question_id) {
+        payload.question_id = currentQuestion.question_id;
+      } else {
+        payload.a = currentQuestion.content.a;
+        payload.b = currentQuestion.content.b;
+      }
+
+      try {
+        const res = await fetch("/api/practice/" + topicId + "/answer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error("Cevap kontrol hatası: " + res.status);
+        const result = await res.json();
+
+        document.querySelectorAll(".choice-btn").forEach(function (b) { b.disabled = true; });
+
+        if (result.correct) {
+          btn.classList.add("correct");
+          feedback.textContent = "🎉 Doğru!";
+          feedback.className = "feedback correct";
+          correctCount++;
+        } else {
+          btn.classList.add("wrong");
+          document.querySelectorAll(".choice-btn").forEach(function (b) {
+            if (b.textContent === result.correct_answer) b.classList.add("correct");
+          });
+          feedback.textContent = "❌ Yanlış. Doğru cevap: " + result.correct_answer;
+          feedback.className = "feedback wrong";
+          wrongCount++;
+        }
+
+        levelBadge.textContent = "Seviye " + result.difficulty;
+        updateStatusBar();
+
+        // Yeni rozetler varsa göster
+        if (result.new_badges && result.new_badges.length > 0) {
+          result.new_badges.forEach(function (badge) { showBadgeToast(badge); });
+        }
+
+        if (currentQIndex === TOTAL_QUESTIONS) {
+          nextBtn.textContent = "Sonucu Gör 🏁";
+        } else {
+          nextBtn.textContent = "Sonraki Soru →";
+        }
+        nextBtn.classList.remove("hidden");
+      } catch (err) {
+        console.error("Cevap gönderilirken hata:", err);
+        feedback.textContent = "Bağlantı hatası. Lütfen tekrar deneyin.";
+        feedback.className = "feedback wrong";
+        answered = false;
+      }
+    }
+
+    function showResults() {
+      quizArea.classList.add("hidden");
+      resultArea.classList.remove("hidden");
+      document.getElementById("res-correct").textContent = correctCount;
+      document.getElementById("res-wrong").textContent = wrongCount;
+      const score = Math.round((correctCount / TOTAL_QUESTIONS) * 100);
+      document.getElementById("res-score").textContent = score;
+
+      // Oturumu kaydet
+      fetch("/api/practice/" + topicId + "/session-end", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ correct: correctCount, wrong: wrongCount }),
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.new_badges && data.new_badges.length > 0) {
+            data.new_badges.forEach(function (badge) { showBadgeToast(badge); });
+          }
+        })
+        .catch(function (err) { console.error("Oturum kaydedilemedi:", err); });
+    }
+
+    nextBtn.addEventListener("click", function () {
+      currentQIndex++;
+      loadQuestion();
+    });
+
+    loadQuestion();
+  </script>
+</body>
+</html>

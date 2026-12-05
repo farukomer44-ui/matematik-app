@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Problem Yönetimi</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .admin-box { background: #fff; padding: 20px; border-radius: 12px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    .admin-box h2 { margin-bottom: 12px; font-size: 1.2rem; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; color: #374151; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+    .btn-primary { background: #4f46e5; color: white; padding: 12px 24px; border: none; border-radius: 8px; font-size: 1rem; cursor: pointer; width: 100%; font-weight: 600; margin-top: 16px; }
+    .step-card { background: #f9fafb; border: 2px solid #e5e7eb; border-radius: 12px; padding: 16px; margin-bottom: 16px; position: relative; }
+    .step-card h4 { margin-bottom: 12px; font-size: 1rem; color: #1f2937; display: flex; justify-content: space-between; align-items: center; }
+    .remove-step { background: #fee2e2; color: #dc2626; border: none; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-weight: 700; }
+    .add-step-btn { background: #eef2ff; color: #4338ca; border: 2px dashed #c7d2fe; padding: 12px; width: 100%; border-radius: 8px; cursor: pointer; font-weight: 600; margin-top: 8px; }
+    .add-step-btn:hover { background: #e0e7ff; }
+    .choice-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+    .choice-row input { flex: 1; }
+    .q-list { background: #fff; border-radius: 12px; padding: 16px; }
+    .q-item { border-bottom: 1px solid #e5e7eb; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .q-item:last-child { border-bottom: none; }
+    .q-meta { font-size: 0.85rem; color: #6b7280; margin-top: 4px; }
+    .btn-danger { background: #fee2e2; color: #dc2626; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    .flash { padding: 12px; border-radius: 8px; margin-bottom: 16px; font-weight: 600; }
+    .flash.success { background: #dcfce7; color: #15803d; }
+    .flash.error { background: #fee2e2; color: #b91c1c; }
+    
+    /* AI Alanı Stilleri */
+    .ai-box { background: #f0fdf4; border: 2px dashed #22c55e; padding: 16px; border-radius: 12px; margin-bottom: 24px; }
+    .ai-box h3 { color: #15803d; margin-bottom: 8px; font-size: 1.1rem; }
+    .ai-box p { font-size: 0.85rem; color: #166534; margin-bottom: 12px; }
+    .ai-btn { background: #16a34a; color: white; padding: 10px 20px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .ai-btn:disabled { background: #86efac; cursor: not-allowed; }
+
+    /* Progress Bar (Durum Çubuğu) */
+    .progress-container {
+      display: none;
+      margin-top: 12px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      height: 24px;
+      overflow: hidden;
+      position: relative;
+      border: 2px solid #d1d5db;
+    }
+    .progress-container.active { display: block; }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #4f46e5, #7c3aed);
+      transition: width 0.4s ease;
+      border-radius: 999px;
+    }
+    .progress-text {
+      position: absolute;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      font-size: 0.8rem; font-weight: 700; color: #1f2937;
+      white-space: nowrap; z-index: 2;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="practice-header">
+      <a href="/admin/" class="back">← Soru Yönetimi</a>
+      <span class="topic-title">Problem Yönetimi</span>
+      <span></span>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}{% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}{% endif %}
+    {% endwith %}
+
+    <!-- YAPAY ZEKA ALANI -->
+    <div class="ai-box">
+      <h3>✨ Yapay Zeka ile Doldur</h3>
+      <p>Problemin metnini yapıştırın veya fotoğrafını yükleyin. Yapay zeka çözüm adımlarını oluşturup aşağıdaki formu otomatik dolduracak.</p>
+      
+      <div class="form-group">
+        <textarea id="ai-prompt-text" rows="2" placeholder="Örn: Bir otobüste 45 kişi var. 12 kişi indi, 5 kişi bindi. Kaç kişi kaldı?"></textarea>
+      </div>
+      <div class="form-group">
+        <input type="file" id="ai-image-file" accept="image/*">
+      </div>
+      <div style="margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+        <input type="checkbox" id="ai-use-image-checkbox" style="width: 20px; height: 20px;">
+        <label for="ai-use-image-checkbox" style="font-weight: 600; font-size: 0.9rem; cursor: pointer; margin-bottom: 0;">Bu resmi soruya doğrudan ekle (Metin yerine resim göster)</label>
+      </div>
+      <button type="button" id="ai-generate-btn" class="ai-btn">Analiz Et ve Formu Doldur</button>
+      <span id="ai-status" style="margin-left: 12px; font-size: 0.9rem; color: #15803d;"></span>
+    </div>
+
+    <!-- PROBLEM KAYIT FORMU -->
+    <div class="admin-box">
+      <h2>Yeni Problem Ekle</h2>
+      
+      <form action="{{ url_for('admin.admin_add_problem') }}" method="POST" id="problem-form" enctype="multipart/form-data">
+        <div class="form-group">
+          <label>Seviye</label>
+          <select name="level" id="form-level">
+            <option value="1">1 - Kolay</option>
+            <option value="2" selected>2 - Orta</option>
+            <option value="3">3 - Zor</option>
+            <option value="4">4 - Çok Zor</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Problem Metni</label>
+          <textarea name="text" id="form-text" rows="3" required placeholder="Örn: Bir kutuda 8 kalem var..."></textarea>
+        </div>
+        <div style="display: flex; gap: 12px;">
+          <div class="form-group" style="flex: 1;">
+            <label>Emoji (opsiyonel)</label>
+            <input type="text" name="emoji" id="form-emoji" placeholder="🍎">
+          </div>
+          <div class="form-group" style="flex: 1;">
+            <label>Animasyon (opsiyonel)</label>
+            <select name="animation" id="form-animation">
+              <option value="">Yok</option>
+              <option value="birds">Kuşlar</option>
+              <option value="apples">Elmalar</option>
+              <option value="cars">Arabalar</option>
+              <option value="balloons">Balonlar</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- SORU RESMİ -->
+        <div class="form-group" style="background: #fff7ed; padding: 12px; border-radius: 8px; border: 1px solid #fed7aa;">
+          <label style="color: #c2410c;">Soru Resmi (Opsiyonel)</label>
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 8px;">
+            <input type="checkbox" name="use_image" id="use_image_cb" style="width: 20px; height: 20px;">
+            <label for="use_image_cb" style="margin-bottom: 0; cursor: pointer;">Bu soruda resim kullan</label>
+          </div>
+          <input type="file" name="problem_image" id="form-problem-image" accept="image/*" style="margin-top: 8px;">
+          <p style="font-size: 0.75rem; color: #9a3412; margin-top: 4px;">Eğer resim yüklerseniz, soru ekranında metin yerine bu resim gösterilir.</p>
+        </div>
+
+        <h3 style="margin-top: 24px; margin-bottom: 12px; font-size: 1.1rem;">Adımlar</h3>
+        <div id="steps-container"></div>
+        <button type="button" class="add-step-btn" id="add-step-btn">+ Yeni Adım Ekle</button>
+
+        <button type="submit" class="btn-primary">Problemi Kaydet</button>
+      </form>
+    </div>
+
+    <!-- PDF İLE TOPLU SORU YÜKLEME -->
+    <div class="ai-box" style="border-color: #4f46e5; background: #eef2ff;">
+      <h3 style="color: #4338ca;">📄 PDF'ten Toplu Soru Yükle</h3>
+      <p style="color: #3730a3;">Bir PDF dosyası seçin. Yapay zeka soruları ayıklayıp onayınıza sunacak. Resimli soruları otomatik atlar.</p>
+      
+      <div class="form-group">
+        <label>Hangi Ders İçin Yükleniyor?</label>
+        <select id="pdf-subject-select">
+          <option value="matematik">Matematik (İşlemli)</option>
+          <option value="turkce">Türkçe (Şıklı)</option>
+          <option value="hayat">Hayat Bilgisi (Şıklı)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <input type="file" id="pdf-file-input" accept=".pdf">
+      </div>
+      
+      <div style="margin-top: 12px;">
+        <button type="button" id="pdf-upload-btn" class="ai-btn" style="background:#4f46e5;">PDF'i Analiz Et</button>
+        <span id="pdf-status" style="margin-left: 12px; font-size: 0.9rem; color: #4338ca;"></span>
+        
+        <!-- DURUM ÇUBUĞU -->
+        <div id="ai-progress-container" class="progress-container">
+          <div id="ai-progress-bar" class="progress-bar"></div>
+          <div id="ai-progress-text" class="progress-text">PDF Yükleniyor... %0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONAY KARTLARI (PDF Sonrası Görünür) -->
+    <div id="review-container" style="display:none; margin-bottom: 24px;">
+      <h3 style="margin-bottom:12px;">📝 Gözden Geçir ve Onayla</h3>
+      <div id="review-cards" style="display:flex; flex-direction:column; gap:16px;"></div>
+      <button type="button" id="save-all-btn" class="btn-primary" style="background:#16a34a; margin-top:20px;">Tümünü Onayla ve Kaydet</button>
+    </div>
+
+    <!-- KAYITLI PROBLEMLER -->
+    <div class="q-list">
+      <h2 style="margin-bottom: 16px;">Kayıtlı Problemler ({{ problems|length }})</h2>
+      {% for p in problems %}
+      <div class="q-item">
+        <div style="flex: 1;">
+          <div>
+            <strong>{{ p.emoji or '' }}</strong> {{ p.text[:80] }}{% if p.text|length > 80 %}...{% endif %}
+            {% if p.image_url %}<span style="color:#16a34a; font-size:0.8rem;">(Resimli)</span>{% endif %}
+          </div>
+          <div class="q-meta">Seviye: {{ p.level }} | Cevap: {{ p.correct_answer }}</div>
+        </div>
+        <form action="{{ url_for('admin.admin_delete_problem', problem_id=p.id) }}" method="POST" onsubmit="return confirm('Silinsin mi?');">
+          <button type="submit" class="btn-danger">Sil</button>
+        </form>
+      </div>
+      {% else %}
+      <p>Henüz problem eklenmemiş.</p>
+      {% endfor %}
+    </div>
+  </main>
+
+  <script>
+    let stepCounter = 0;
+
+    // --- ADIM OLUŞTURMA (TEK SORU EKLEME) ---
+    function createStep() {
+      const idx = stepCounter++;
+      const card = document.createElement("div");
+      card.className = "step-card";
+      card.id = `step-card-${idx}`;
+
+      card.innerHTML = `
+        <h4>
+          Adım ${idx + 1}
+          <button type="button" class="remove-step" onclick="removeStep(${idx})">Sil</button>
+        </h4>
+        
+        <div class="form-group">
+          <label>Adım Tipi</label>
+          <select name="step_${idx}_type" onchange="toggleStepType(${idx}, this.value)">
+            <option value="">Seçin...</option>
+            <option value="choice">Çoktan Seçmeli</option>
+            <option value="operation">İşlem / Sayı Girişi</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label>Soru Metni</label>
+          <input type="text" name="step_${idx}_question" placeholder="Örn: İlk olarak ne bulmalıyız?">
+        </div>
+        
+        <!-- Çoktan Seçmeli -->
+        <div id="step-${idx}-choice-area" style="display:none;">
+          <div class="form-group">
+            <label>Şıklar (en az 2)</label>
+            <div id="step-${idx}-choices">
+              <div class="choice-row"><input type="text" name="step_${idx}_choice_0" placeholder="Şık 1"></div>
+              <div class="choice-row"><input type="text" name="step_${idx}_choice_1" placeholder="Şık 2"></div>
+            </div>
+            <button type="button" onclick="addChoice(${idx})" style="margin-top:6px; background:none; border:none; color:#4f46e5; font-weight:600; cursor:pointer;">+ Şık Ekle</button>
+          </div>
+          <div class="form-group">
+            <label>Doğru Şık (metin olarak)</label>
+            <input type="text" name="step_${idx}_correct" placeholder="Örn: Toplam kalem sayısı">
+          </div>
+        </div>
+        
+        <!-- İşlem -->
+        <div id="step-${idx}-op-area" style="display:none;">
+          <div class="form-group">
+            <label>İşlem Tipi</label>
+            <select name="step_${idx}_operation">
+              <option value="addition">Toplama (+)</option>
+              <option value="subtraction">Çıkarma (−)</option>
+              <option value="multiplication">Çarpma (×)</option>
+              <option value="division">Bölme (÷)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>İşlem (Görünecek Metin)</label>
+            <input type="text" name="step_${idx}_expr" placeholder="Örn: 8 × 6">
+          </div>
+          <div class="form-group">
+            <label>Doğru Sonuç</label>
+            <input type="number" name="step_${idx}_answer" placeholder="Örn: 48">
+          </div>
+        </div>
+      `;
+      return card;
+    }
+
+    function addStep() {
+      const card = createStep();
+      document.getElementById("steps-container").appendChild(card);
+    }
+
+    function removeStep(idx) {
+      const card = document.getElementById(`step-card-${idx}`);
+      if (card) card.remove();
+    }
+
+    function toggleStepType(idx, value) {
+      document.getElementById(`step-${idx}-choice-area`).style.display = (value === "choice") ? "block" : "none";
+      document.getElementById(`step-${idx}-op-area`).style.display = (value === "operation") ? "block" : "none";
+    }
+
+    function addChoice(idx) {
+      const choicesDiv = document.getElementById(`step-${idx}-choices`);
+      const currentCount = choicesDiv.children.length;
+      if (currentCount >= 5) return;
+      const row = document.createElement("div");
+      row.className = "choice-row";
+      row.innerHTML = `<input type="text" name="step_${idx}_choice_${currentCount}" placeholder="Şık ${currentCount + 1}">`;
+      choicesDiv.appendChild(row);
+    }
+
+    document.getElementById("add-step-btn").addEventListener("click", addStep);
+    addStep(); // Başlangıçta 1 adım
+
+    // --- AI İLE TEK SORU DOLDURMA ---
+    document.getElementById("ai-generate-btn").addEventListener("click", async function() {
+      const btn = this;
+      const status = document.getElementById("ai-status");
+      const textVal = document.getElementById("ai-prompt-text").value.trim();
+      const fileInput = document.getElementById("ai-image-file");
+      
+      if (!textVal && !fileInput.files.length) {
+        alert("Lütfen bir metin girin veya fotoğraf seçin.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Analiz ediliyor... (Biraz sürebilir)";
+      status.textContent = "";
+
+      const formData = new FormData();
+      if (textVal) formData.append("prompt_text", textVal);
+      if (fileInput.files.length) formData.append("image_file", fileInput.files[0]);
+
+      try {
+        const res = await fetch("/admin/problems/ai-generate", {
+          method: "POST",
+          body: formData
+        });
+        const result = await res.json();
+
+        if (result.error) throw new Error(result.error);
+
+        fillFormFromAI(result.data);
+        status.textContent = "✅ Başarıyla dolduruldu! Kontrol edip kaydedin.";
+        status.style.color = "#15803d";
+        window.scrollTo({ top: document.getElementById("problem-form").offsetTop, behavior: 'smooth' });
+
+      } catch (err) {
+        status.textContent = "❌ Hata: " + err.message;
+        status.style.color = "#dc2626";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analiz Et ve Formu Doldur";
+      }
+    });
+
+    function fillFormFromAI(data) {
+      document.getElementById("form-text").value = data.text || "";
+      document.getElementById("form-emoji").value = data.emoji || "";
+      if (data.level) document.getElementById("form-level").value = data.level;
+
+      document.getElementById("steps-container").innerHTML = "";
+      stepCounter = 0;
+
+      if (data.steps && data.steps.length > 0) {
+        data.steps.forEach(stepData => {
+          addStep();
+          const currentIdx = stepCounter - 1;
+          const card = document.getElementById(`step-card-${currentIdx}`);
+          
+          card.querySelector(`input[name="step_${currentIdx}_question"]`).value = stepData.question || "";
+          const typeSelect = card.querySelector(`select[name="step_${currentIdx}_type"]`);
+          
+          if (stepData.choices && stepData.correct) {
+            typeSelect.value = "choice";
+            toggleStepType(currentIdx, "choice");
+            
+            const choicesDiv = document.getElementById(`step-${currentIdx}-choices`);
+            choicesDiv.innerHTML = "";
+            
+            stepData.choices.forEach((choice, cIdx) => {
+              const row = document.createElement("div");
+              row.className = "choice-row";
+              row.innerHTML = `<input type="text" name="step_${currentIdx}_choice_${cIdx}" value="${choice}">`;
+              choicesDiv.appendChild(row);
+            });
+            card.querySelector(`input[name="step_${currentIdx}_correct"]`).value = stepData.correct;
+            
+          } else if (stepData.operation && stepData.answer !== undefined) {
+            typeSelect.value = "operation";
+            toggleStepType(currentIdx, "operation");
+            
+            card.querySelector(`select[name="step_${currentIdx}_operation"]`).value = stepData.operation;
+            card.querySelector(`input[name="step_${currentIdx}_expr"]`).value = stepData.expr || "";
+            card.querySelector(`input[name="step_${currentIdx}_answer"]`).value = stepData.answer;
+          }
+        });
+      }
+
+      // Resim aktarma
+      const aiUseImage = document.getElementById("ai-use-image-checkbox").checked;
+      const aiFileInput = document.getElementById("ai-image-file");
+      
+      if (aiUseImage && aiFileInput.files.length > 0) {
+        const mainFileInput = document.getElementById("form-problem-image");
+        document.getElementById("use_image_cb").checked = true;
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(aiFileInput.files[0]);
+        mainFileInput.files = dataTransfer.files;
+      }
+    } // <--- BURADAKİ EKSİK KAPANIŞ PARANTEZİ EKLENDİ
+
+    // --- PDF İLE TOPLU SORU YÜKLEME ---
+    document.getElementById("pdf-upload-btn").addEventListener("click", async function() {
+      const btn = this;
+      const status = document.getElementById("pdf-status");
+      const fileInput = document.getElementById("pdf-file-input");
+      const progressContainer = document.getElementById("ai-progress-container");
+      const progressBar = document.getElementById("ai-progress-bar");
+      const progressText = document.getElementById("ai-progress-text");
+      
+      if (!fileInput.files.length) {
+        alert("Lütfen bir PDF dosyası seçin.");
+        return;
+      }
+
+      // Başlat
+      btn.disabled = true;
+      btn.textContent = "İşleniyor...";
+      status.textContent = "";
+      document.getElementById("review-container").style.display = "none";
+      
+      progressContainer.classList.add("active");
+      progressBar.style.width = "10%";
+      progressText.textContent = "PDF Yükleniyor... %10";
+
+      // Sahte ilerleme
+      let fakeProgress = 10;
+      const progressInterval = setInterval(() => {
+        if (fakeProgress < 85) {
+          fakeProgress += Math.floor(Math.random() * 3) + 1;
+          progressBar.style.width = fakeProgress + "%";
+          
+          if (fakeProgress < 40) {
+            progressText.textContent = `PDF Yükleniyor... %${fakeProgress}`;
+          } else if (fakeProgress < 70) {
+            progressText.textContent = `Yapay Zeka Okuyor... %${fakeProgress}`;
+          } else {
+            progressText.textContent = `Sorular Ayıklanıyor... %${fakeProgress}`;
+          }
+        }
+      }, 800);
+
+      const formData = new FormData();
+      formData.append("pdf_file", fileInput.files[0]);
+      formData.append("subject", document.getElementById("pdf-subject-select").value); // <-- YENİ
+
+      try {
+        const res = await fetch("/admin/problems/ai-bulk-generate", {
+          method: "POST",
+          body: formData
+        });
+        const result = await res.json();
+
+        if (!res.ok) throw new Error(result.error || "Bilinmeyen bir sunucu hatası oluştu.");
+        if (!result.success) throw new Error("Yapay zeka geçerli bir JSON döndüremedi.");
+
+        clearInterval(progressInterval);
+        progressBar.style.width = "100%";
+        progressText.textContent = "Tamamlandı! %100";
+        progressBar.style.background = "#16a34a"; 
+
+        setTimeout(() => {
+          progressContainer.classList.remove("active");
+          progressBar.style.background = "linear-gradient(90deg, #4f46e5, #7c3aed)"; 
+        }, 1000);
+
+        renderReviewCards(result.data.questions, result.data.skipped_count);
+        status.textContent = "✅ Analiz bitti! Lütfen aşağıdan kontrol edin.";
+        status.style.color = "#15803d";
+
+      } catch (err) {
+        clearInterval(progressInterval);
+        progressBar.style.width = "100%";
+        progressBar.style.background = "#dc2626"; 
+        progressText.textContent = "Hata Oluştu!";
+        
+        setTimeout(() => {
+          progressContainer.classList.remove("active");
+          progressBar.style.background = "linear-gradient(90deg, #4f46e5, #7c3aed)";
+        }, 2000);
+
+        status.textContent = "❌ Hata: " + err.message;
+        status.style.color = "#dc2626";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "PDF'i Analiz Et";
+      }
+    });
+
+    let bulkQuestions = [];
+
+    function renderReviewCards(questions, skippedCount) {
+      bulkQuestions = questions; 
+      
+      // ÖNCE değişkenleri tanımlıyoruz
+      const container = document.getElementById("review-container");
+      const cardsDiv = document.getElementById("review-cards");
+      cardsDiv.innerHTML = "";
+
+      // Şimdi uyarıları ekleyebiliriz
+      const countInfo = document.createElement("div");
+      countInfo.style.cssText = "background:#eef2ff; color:#4338ca; padding:12px; border-radius:8px; font-weight:600; margin-bottom:12px;";
+      countInfo.textContent = `Yapay Zeka toplam ${questions.length} soru buldu.`;
+      cardsDiv.appendChild(countInfo);
+
+      if (skippedCount > 0) {
+        const warn = document.createElement("div");
+        warn.style.cssText = "background:#fef3c7; color:#b45309; padding:12px; border-radius:8px; font-weight:600; margin-bottom:12px;";
+        warn.textContent = `⚠️ ${skippedCount} soru atlandı.`;
+        cardsDiv.appendChild(warn);
+      }
+
+      if (questions.length === 0) {
+        cardsDiv.innerHTML += "<p>Hiç soru bulunamadı.</p>";
+      }
+
+      questions.forEach((q, idx) => {
+        const card = document.createElement("div");
+        card.className = "admin-box";
+        card.style.marginBottom = "12px";
+        
+        // Şıkları hazırla
+        let choicesHtml = "";
+        if (q.choices && q.choices.length > 0) {
+          choicesHtml = `<div class="form-group" style="background:#f3f4f6; padding:12px; border-radius:8px;">
+            <label style="color:#4f46e5; margin-bottom:8px;">Şıklar (Doğru olanı tıklayın)</label>
+            <div id="choices-container-${idx}">`;
+            
+          q.choices.forEach((c, cIdx) => {
+            const isCorrect = (q.correct_answer === c) || (q.correct_answer === String.fromCharCode(65 + cIdx));
+            choicesHtml += `
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                <input type="radio" name="correct_radio_${idx}" value="${c}" ${isCorrect ? 'checked' : ''} style="width:20px; height:20px;">
+                <input type="text" id="bulk-choice-${idx}-${cIdx}" value="${c}" style="flex:1; padding:8px; border-radius:6px; border:1px solid #d1d5db;">
+              </div>
+            `;
+          });
+          choicesHtml += `</div></div>`;
+        }
+
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <strong>Soru ${idx + 1} - ${q.subject === 'matematik' ? 'Matematik' : 'Sözel'}</strong>
+            <button type="button" onclick="removeBulkCard(${idx})" style="background:#fee2e2; color:#dc2626; border:none; padding:4px 10px; border-radius:6px; cursor:pointer;">Sil</button>
+          </div>
+          <div class="form-group">
+            <label>Soru Metni</label>
+            <textarea id="bulk-q-${idx}" rows="2">${q.text}</textarea>
+          </div>
+          ${choicesHtml}
+          <div style="display:flex; gap:12px; margin-top:12px;">
+            <div class="form-group" style="flex:1;">
+              <label>Doğru Cevap (Manuel Düzeltme)</label>
+              <input type="text" id="bulk-a-${idx}" value="${q.correct_answer}">
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>Seviye</label>
+              <select id="bulk-l-${idx}">
+                <option value="1" ${q.level == 1 ? 'selected' : ''}>1</option>
+                <option value="2" ${q.level == 2 ? 'selected' : ''}>2</option>
+                <option value="3" ${q.level == 3 ? 'selected' : ''}>3</option>
+                <option value="4" ${q.level == 4 ? 'selected' : ''}>4</option>
+              </select>
+            </div>
+          </div>
+        `;
+        cardsDiv.appendChild(card);
+      });
+
+      container.style.display = "block";
+      window.scrollTo({ top: container.offsetTop, behavior: 'smooth' });
+    }
+
+    function removeBulkCard(idx) {
+      bulkQuestions.splice(idx, 1);
+      renderReviewCards(bulkQuestions, 0);
+    }
+
+    document.getElementById("save-all-btn").addEventListener("click", async function() {
+      const btn = this;
+      btn.disabled = true;
+      btn.textContent = "Kaydediliyor...";
+
+      const finalData = [];
+      for (let i = 0; i < bulkQuestions.length; i++) {
+        const qText = document.getElementById(`bulk-q-${i}`).value.trim();
+        const qAns = document.getElementById(`bulk-a-${i}`).value.trim();
+        const qLevel = document.getElementById(`bulk-l-${i}`).value;
+        
+        // Seçili doğru şıkkı bul
+        let selectedCorrect = qAns;
+        const radios = document.getElementsByName(`correct_${i}`);
+        if (radios.length > 0) {
+          for (let r of radios) {
+            if (r.checked) { selectedCorrect = r.value; break; }
+          }
+        }
+
+        // Şıkları topla
+        let choices = [];
+        let cIdx = 0;
+        while (document.getElementById(`bulk-choice-${i}-${cIdx}`)) {
+          const val = document.getElementById(`bulk-choice-${i}-${cIdx}`).value.trim();
+          if (val) choices.push(val);
+          cIdx++;
+        }
+
+        finalData.push({
+          level: parseInt(qLevel),
+          text: qText,
+          correct_answer: selectedCorrect,
+          choices: choices.length > 0 ? choices : null,
+          subject: bulkQuestions[i].subject
+        });
+      }
+
+      try {
+        const res = await fetch("/admin/problems/bulk-save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ questions: finalData })
+        });
+        const result = await res.json();
+        
+        if (result.success) {
+          alert(`Başarıyla ${result.count} soru kaydedildi!`);
+          window.location.reload();
+        } else {
+          alert("Hata: " + result.error);
+        }
+      } catch (err) {
+        alert("Bağlantı hatası: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Tümünü Onayla ve Kaydet";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Problem Ustası</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    body { overflow-y: auto; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .game-header a { color: #4f46e5; text-decoration: none; font-size: 1rem; }
+    .game-header .score { font-weight: 700; color: #4f46e5; }
+    .problem-container {
+      max-width: 640px; margin: 24px auto; padding: 0 16px 24px;
+    }
+    .problem-text {
+      background: #fff; border-radius: 20px; padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 16px;
+      font-size: 1.2rem; line-height: 1.6;
+    }
+    .problem-emoji { font-size: 2.5rem; display: block; margin-bottom: 12px; }
+    .stage {
+      background: linear-gradient(to bottom, #dbeafe, #f0f9ff);
+      border-radius: 20px; padding: 24px; min-height: 160px;
+      margin-bottom: 16px; position: relative; overflow: hidden;
+      display: none;
+    }
+    .stage.active { display: block; }
+    .stage-animal { position: absolute; font-size: 2rem; transition: all 1.5s ease; }
+    .stage-btn {
+      background: #4f46e5; color: white; border: none; border-radius: 12px;
+      padding: 8px 16px; font-size: 0.9rem; cursor: pointer; margin-bottom: 12px;
+    }
+    .step-box {
+      background: #fff; border-radius: 20px; padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 16px;
+    }
+    .step-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 16px; color: #1f2937; }
+    .step-choices { display: flex; flex-direction: column; gap: 10px; }
+    .step-choice {
+      background: #f9fafb; border: 2px solid #e5e7eb; border-radius: 12px;
+      padding: 16px; text-align: left; font-size: 1rem; cursor: pointer;
+      font-weight: 500; transition: all 0.2s;
+    }
+    .step-choice:active { transform: scale(0.98); }
+    .op-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .op-choice {
+      font-size: 1.5rem; padding: 20px 8px; background: #eef2ff; border: 2px solid #c7d2fe;
+      border-radius: 14px; cursor: pointer; font-weight: 700;
+    }
+    .op-choice:active { transform: scale(0.96); }
+    .expr-row {
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      font-size: 1.75rem; font-weight: 700; margin: 16px 0;
+      font-family: 'Courier New', monospace;
+    }
+    .expr-cell {
+      width: 70px; height: 60px; border: 2px solid #4f46e5; border-radius: 10px;
+      background: #f9fafb; display: flex; align-items: center; justify-content: center;
+      font-size: 1.75rem; cursor: pointer;
+    }
+    .keypad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 16px; }
+    .key {
+      min-height: 56px; font-size: 1.5rem; font-weight: 700;
+      background: #f3f4f6; border: none; border-radius: 10px;
+      cursor: pointer; touch-action: manipulation;
+    }
+    .key:active { background: #e5e7eb; }
+    .key.action { background: #4f46e5; color: white; font-size: 1.1rem; }
+    .controls { display: flex; gap: 12px; margin-top: 16px; }
+    .controls button {
+      flex: 1; min-height: 56px; font-size: 1.1rem; font-weight: 700;
+      border: none; border-radius: 12px; cursor: pointer;
+    }
+    .next-btn { background: #4f46e5; color: white; }
+    .feedback { text-align: center; font-size: 1.2rem; font-weight: 600; min-height: 1.75rem; padding: 8px; margin-top: 8px; }
+    .feedback.correct { color: #16a34a; }
+    .feedback.wrong { color: #dc2626; }
+    .hidden { display: none !important; }
+    .step-progress {
+      text-align: center; font-size: 0.85rem; color: #6b7280;
+      margin-bottom: 12px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    @keyframes flyUp {
+      from { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+      to { transform: translate(var(--dx), -120px) rotate(15deg); opacity: 0; }
+    }
+    .fly-away { animation: flyUp 1.5s ease-out forwards; }
+  </style>
+</head>
+<body>
+  <div class="game-header">
+    <a href="/oyunlar">← Oyunlar</a>
+    <span class="score">Puan: <span id="score">0</span></span>
+  </div>
+
+  <div class="problem-container" id="container">
+    <div class="feedback hidden" id="feedback"></div>
+    <div id="content"></div>
+    <div class="controls hidden" id="controls">
+      <button class="next-btn" id="next-btn">Sonraki Problem →</button>
+    </div>
+  </div>
+
+  <script>
+    let score = 0;
+    let currentProblem = null;
+    let currentStepIndex = 0;
+    let activeCell = null;
+
+    const container = document.getElementById("content");
+    const scoreEl = document.getElementById("score");
+    const feedbackEl = document.getElementById("feedback");
+    const controls = document.getElementById("controls");
+    const nextBtn = document.getElementById("next-btn");
+
+    const OP_SYMBOLS = {
+      addition: "+", subtraction: "−", multiplication: "×", division: "÷"
+    };
+
+    nextBtn.addEventListener("click", loadProblem);
+
+    async function loadProblem() {
+      feedbackEl.classList.add("hidden");
+      controls.classList.add("hidden");
+      container.innerHTML = "<p style='text-align:center;'>Problem yükleniyor…</p>";
+
+      const res = await fetch("/oyunlar/problem/random");
+      if (!res.ok) {
+        container.innerHTML = "<p style='text-align:center;color:#dc2626;'>Problem yüklenemedi veya henüz problem eklenmemiş.</p>";
+        return;
+      }
+      currentProblem = await res.json();
+      currentStepIndex = 0;
+      renderIntro();
+    }
+
+    function renderIntro() {
+      container.innerHTML = "";
+      const box = document.createElement("div");
+      box.className = "problem-text";
+      
+      if (currentProblem.image_url) {
+        const img = document.createElement("img");
+        img.src = currentProblem.image_url;
+        img.style.cssText = "width: 100%; max-height: 400px; object-fit: contain; border-radius: 12px; margin-bottom: 12px; border: 2px solid #e5e7eb;";
+        box.appendChild(img);
+      } else {
+        if (currentProblem.emoji) {
+          const e = document.createElement("span");
+          e.className = "problem-emoji";
+          e.textContent = currentProblem.emoji;
+          box.appendChild(e);
+        }
+        const txt = document.createElement("div");
+        txt.textContent = currentProblem.text;
+        box.appendChild(txt);
+      }
+      container.appendChild(box);
+
+      if (currentProblem.animation) {
+        const stageBtn = document.createElement("button");
+        stageBtn.className = "stage-btn";
+        stageBtn.textContent = "🎬 Sahneyi İzle";
+        stageBtn.addEventListener("click", showAnimation);
+        container.appendChild(stageBtn);
+
+        const stage = document.createElement("div");
+        stage.className = "stage";
+        stage.id = "stage";
+        container.appendChild(stage);
+      }
+
+      const btn = document.createElement("button");
+      btn.className = "next-btn";
+      btn.textContent = "Problemi Çözmeye Başla →";
+      btn.style.cssText = "margin-top:16px; width:100%; min-height:56px; font-size:1.1rem; font-weight:700; border:none; border-radius:12px; cursor:pointer; background:#4f46e5; color:white;";
+      btn.addEventListener("click", function () { renderStep(0); });
+      container.appendChild(btn);
+    }
+
+    function showAnimation() {
+      const stage = document.getElementById("stage");
+      if (!stage) return;
+      stage.innerHTML = "";
+      stage.classList.add("active");
+      const anim = currentProblem.animation;
+
+      if (anim === "birds") {
+        for (let i = 0; i < 10; i++) {
+          const b = document.createElement("span");
+          b.className = "stage-animal";
+          b.textContent = "🐦";
+          b.style.left = (10 + i * 9) + "%";
+          b.style.top = (20 + Math.random() * 40) + "%";
+          stage.appendChild(b);
+          if (i < 4) {
+            setTimeout(function () {
+              b.classList.add("fly-away");
+              b.style.setProperty("--dx", (Math.random() * 100 - 50) + "px");
+            }, 400 + i * 200);
+          }
+        }
+      }
+    }
+
+    function renderStep(idx) {
+      if (idx >= currentProblem.steps.length) {
+        showFinish();
+        return;
+      }
+      const step = currentProblem.steps[idx];
+      container.innerHTML = "";
+
+      const pbox = document.createElement("div");
+      pbox.style.cssText = "background:#fff; border:2px solid #e5e7eb; border-radius:12px; margin-bottom:16px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.05);";
+      
+      if (currentProblem.image_url) {
+        const img = document.createElement("img");
+        img.src = currentProblem.image_url;
+        img.style.cssText = "width: 100%; max-height: 250px; object-fit: contain; display: block; margin: 0 auto;";
+        pbox.appendChild(img);
+      } else {
+        const txt = document.createElement("div");
+        txt.style.cssText = "padding: 12px 16px; font-size: 1rem; color: #1f2937; line-height: 1.5;";
+        txt.textContent = (currentProblem.emoji ? currentProblem.emoji + " " : "") + currentProblem.text;
+        pbox.appendChild(txt);
+      }
+      container.appendChild(pbox);
+
+      const prog = document.createElement("div");
+      prog.className = "step-progress";
+      prog.textContent = "Aşama " + (idx + 1) + " / " + currentProblem.steps.length;
+      container.appendChild(prog);
+
+      const stepBox = document.createElement("div");
+      stepBox.className = "step-box";
+
+      const title = document.createElement("div");
+      title.className = "step-title";
+      title.textContent = step.question;
+      stepBox.appendChild(title);
+
+      // 1. Çoktan Seçmeli
+      if (step.choices) {
+        const choicesDiv = document.createElement("div");
+        choicesDiv.className = "step-choices";
+        step.choices.forEach(function (choice) {
+          const btn = document.createElement("button");
+          btn.className = "step-choice";
+          btn.textContent = choice;
+          btn.addEventListener("click", function () {
+            choicesDiv.querySelectorAll(".step-choice").forEach(function (b) { b.disabled = true; });
+            if (choice === step.correct) {
+              btn.classList.add("correct");
+              setTimeout(function () { renderStep(idx + 1); }, 800);
+            } else {
+              btn.classList.add("wrong");
+              choicesDiv.querySelectorAll(".step-choice").forEach(function (b) {
+                if (b.textContent === step.correct) b.classList.add("correct");
+              });
+            }
+          });
+          choicesDiv.appendChild(btn);
+        });
+        stepBox.appendChild(choicesDiv);
+      }
+      // 2. İşlem (Operatör seçimi + Sonuç)
+      else if (step.operation) {
+        const opDiv = document.createElement("div");
+        opDiv.className = "op-buttons";
+        ["addition", "subtraction", "multiplication", "division"].forEach(function (op) {
+          const b = document.createElement("button");
+          b.className = "op-choice";
+          b.textContent = OP_SYMBOLS[op];
+          b.addEventListener("click", function () {
+            if (op !== step.operation) {
+              b.style.background = "#fee2e2"; b.style.borderColor = "#dc2626";
+              return;
+            }
+            b.classList.add("selected");
+            opDiv.querySelectorAll(".op-choice").forEach(function (x) { x.disabled = true; });
+            renderExpr(stepBox, step, idx);
+          });
+          opDiv.appendChild(b);
+        });
+        stepBox.appendChild(opDiv);
+      }
+      // 3. Doğrudan Giriş (PDF'ten eklenen şıksız sorular)
+      else {
+        renderExpr(stepBox, step, idx);
+      }
+
+      container.appendChild(stepBox);
+    }
+
+    function renderExpr(stepBox, step, idx) {
+      const exprTitle = document.createElement("div");
+      exprTitle.style.cssText = "font-size:1rem; color:#374151; margin-top:16px; margin-bottom:8px; font-weight:600;";
+      exprTitle.textContent = "Cevabı yaz:";
+      stepBox.appendChild(exprTitle);
+
+      const answerStr = String(step.answer);
+      const isNumeric = /^\d+$/.test(answerStr);
+
+      if (isNumeric) {
+        const exprRow = document.createElement("div");
+        exprRow.className = "expr-row";
+        const exprText = document.createElement("span");
+        exprText.textContent = (step.expr ? step.expr + " =" : "");
+        exprRow.appendChild(exprText);
+
+        const cells = [];
+        for (let i = 0; i < answerStr.length; i++) {
+          const cell = document.createElement("div");
+          cell.className = "expr-cell";
+          cell.dataset.value = "";
+          cell.addEventListener("click", function () {
+            if (activeCell) activeCell.classList.remove("active");
+            activeCell = cell;
+            cell.classList.add("active");
+          });
+          exprRow.appendChild(cell);
+          cells.push(cell);
+        }
+        stepBox.appendChild(exprRow);
+
+        const keypad = document.createElement("div");
+        keypad.className = "keypad";
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].forEach(function (n) {
+          const k = document.createElement("button");
+          k.className = "key";
+          k.textContent = n;
+          k.addEventListener("click", function () {
+            if (!activeCell) return;
+            activeCell.textContent = n;
+            activeCell.dataset.value = n;
+            const idx2 = cells.indexOf(activeCell);
+            if (idx2 < cells.length - 1) {
+              activeCell.classList.remove("active");
+              activeCell = cells[idx2 + 1];
+              activeCell.classList.add("active");
+            }
+          });
+          keypad.appendChild(k);
+        });
+        const delBtn = document.createElement("button");
+        delBtn.className = "key action";
+        delBtn.textContent = "⌫";
+        delBtn.addEventListener("click", function () {
+          if (!activeCell) return;
+          activeCell.textContent = "";
+          activeCell.dataset.value = "";
+        });
+        keypad.appendChild(delBtn);
+        stepBox.appendChild(keypad);
+
+        setTimeout(function () {
+          if (cells.length > 0) { activeCell = cells[0]; activeCell.classList.add("active"); }
+        }, 100);
+
+        const checkBtn = document.createElement("button");
+        checkBtn.className = "check-btn";
+        checkBtn.textContent = "Kontrol Et";
+        checkBtn.style.cssText = "width:100%; min-height:56px; margin-top:12px; font-size:1.1rem; font-weight:700; border:none; border-radius:12px; background:#16a34a; color:white; cursor:pointer;";
+        checkBtn.addEventListener("click", function () {
+          const userDigits = cells.map(function (c) { return c.dataset.value; });
+          if (userDigits.includes("")) { alert("Lütfen tüm kutucukları doldur."); return; }
+          if (userDigits.join("") === answerStr) {
+            cells.forEach(function (c) { c.classList.add("correct"); });
+            setTimeout(function () { renderStep(idx + 1); }, 800);
+          } else {
+            cells.forEach(function (c) { c.classList.add("wrong"); });
+            alert("❌ Sonuç yanlış. Bir daha dene.");
+          }
+        });
+        stepBox.appendChild(checkBtn);
+
+      } else {
+        const textArea = document.createElement("input");
+        textArea.type = "text";
+        textArea.placeholder = "Cevabınızı buraya yazın...";
+        textArea.style.cssText = "width:100%; padding:16px; font-size:1.25rem; border:2px solid #4f46e5; border-radius:12px; margin-bottom:16px; text-align:center;";
+        stepBox.appendChild(textArea);
+
+        const checkBtn = document.createElement("button");
+        checkBtn.className = "check-btn";
+        checkBtn.textContent = "Kontrol Et";
+        checkBtn.style.cssText = "width:100%; min-height:56px; font-size:1.1rem; font-weight:700; border:none; border-radius:12px; background:#16a34a; color:white; cursor:pointer;";
+        checkBtn.addEventListener("click", function () {
+          if (textArea.value.trim().toLowerCase() === answerStr.toLowerCase()) {
+            textArea.style.background = "#dcfce7"; textArea.style.borderColor = "#16a34a";
+            setTimeout(function () { renderStep(idx + 1); }, 800);
+          } else {
+            textArea.style.background = "#fee2e2"; textArea.style.borderColor = "#dc2626";
+            alert("❌ Cevap yanlış. Bir daha dene.");
+          }
+        });
+        stepBox.appendChild(checkBtn);
+      }
+    }
+
+    function showFinish() {
+      container.innerHTML = "";
+      const box = document.createElement("div");
+      box.className = "problem-text";
+      box.style.textAlign = "center";
+      box.innerHTML = "<div style='font-size:3rem;'>🏆</div><div style='font-size:1.5rem; margin-top:12px; font-weight:700;'>Harika! Problemi çözdün!</div>";
+      container.appendChild(box);
+      score += 20;
+      scoreEl.textContent = score;
+      controls.classList.remove("hidden");
+    }
+
+    loadProblem();
+  </script>
+</body>
+</html>

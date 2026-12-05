@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4 İşlem Ustası</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    body { overflow: hidden; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .game-header a { color: #4f46e5; text-decoration: none; font-size: 1rem; }
+    .game-header .score { font-weight: 700; color: #4f46e5; }
+    #playfield {
+      position: relative; width: 100%; height: calc(100vh - 60px);
+      overflow-y: auto; background: linear-gradient(to bottom, #f0f9ff, #e0e7ff);
+      padding: 24px 16px 140px; box-sizing: border-box;
+    }
+    .screen { max-width: 640px; margin: 0 auto; }
+    .screen.hidden { display: none !important; }
+    .start-overlay {
+      position: fixed; inset: 0; background: rgba(255,255,255,0.97);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; z-index: 20;
+    }
+    .start-overlay h2 { font-size: 1.6rem; margin-bottom: 16px; }
+    .start-overlay p { color: #6b7280; margin-bottom: 24px; }
+    .op-btn {
+      min-height: 64px; padding: 16px 24px; font-size: 1.15rem; font-weight: 700;
+      background: #4f46e5; color: white; border: none; border-radius: 14px;
+      cursor: pointer; margin: 6px; min-width: 140px;
+    }
+    .op-btn:active { background: #4338ca; }
+
+    /* İŞLEM ALANI */
+    .problem-wrap {
+      background: #fff; border-radius: 20px; padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 16px;
+      display: flex; flex-direction: column; align-items: flex-end;
+      font-family: 'Courier New', monospace;
+    }
+    .carry-row { display: flex; gap: 4px; justify-content: flex-end; margin-bottom: 4px; }
+    .num-row {
+      display: flex; gap: 4px; justify-content: flex-end;
+      font-size: 2.2rem; font-weight: 700; line-height: 1; height: 44px;
+      align-items: center;
+    }
+    .op-cell { width: 40px; text-align: center; font-size: 2rem; align-self: center; }
+    .digit-cell { width: 40px; text-align: center; }
+    .carry-cell {
+      width: 28px; height: 28px;
+      border: 2px solid #fbbf24; border-radius: 6px;
+      background: #fef3c7; text-align: center; font-size: 1rem;
+      font-weight: 700; color: #78350f; display: flex;
+      align-items: center; justify-content: center; cursor: pointer;
+      user-select: none;
+    }
+    .carry-cell.active { border-color: #4f46e5; background: #e0e7ff; }
+    .carry-cell.filled { background: #fde68a; }
+    .carry-cell.empty { color: #9ca3af; }
+    .carry-spacer { width: 40px; height: 28px; }
+    .line { width: 100%; height: 3px; background: #1f2937; margin: 6px 0; border-radius: 2px; }
+    .answer-cell {
+      width: 40px; height: 50px;
+      border: 2px solid #4f46e5; border-radius: 8px;
+      background: #f9fafb; text-align: center;
+      font-size: 2.2rem; font-weight: 700; color: #1f2937;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; user-select: none;
+    }
+    .answer-cell.active { border-color: #f59e0b; background: #fffbeb; }
+    .answer-cell.filled { background: #eef2ff; }
+    .answer-cell.wrong { border-color: #dc2626; background: #fee2e2; color: #dc2626; }
+    .answer-cell.correct { border-color: #16a34a; background: #dcfce7; color: #15803d; }
+
+    /* BÖLME */
+    .div-wrapper {
+      background: #fff; border-radius: 20px; padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 16px;
+      font-family: 'Courier New', monospace;
+    }
+    .div-row { display: flex; align-items: center; gap: 8px; justify-content: center; margin-bottom: 12px; }
+    .div-label { font-size: 1rem; color: #6b7280; font-weight: 600; }
+    .div-table {
+      display: inline-grid; grid-template-columns: auto auto;
+      border-left: 3px solid #1f2937; padding-left: 8px; position: relative;
+    }
+    .div-quotient-row {
+      grid-column: 1 / -1; display: flex; gap: 4px; justify-content: flex-end;
+      padding-bottom: 8px;
+    }
+    .div-divisor {
+      font-size: 2rem; font-weight: 700; padding: 0 8px;
+      align-self: center;
+    }
+    .div-dividend {
+      font-size: 2rem; font-weight: 700; letter-spacing: 4px;
+      border-top: 3px solid #1f2937; padding-top: 8px;
+    }
+
+    /* SAYI TUŞ TAKIMI */
+    .keypad {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #fff; padding: 10px 8px;
+      box-shadow: 0 -4px 12px rgba(0,0,0,0.08);
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+      z-index: 30; max-width: 640px; margin: 0 auto;
+    }
+    .keypad.hidden { display: none; }
+    .key {
+      min-height: 56px; font-size: 1.5rem; font-weight: 700;
+      background: #f3f4f6; border: none; border-radius: 10px;
+      cursor: pointer; touch-action: manipulation;
+    }
+    .key:active { background: #e5e7eb; }
+    .key.action { background: #4f46e5; color: white; font-size: 1.1rem; }
+    .key.action:active { background: #4338ca; }
+
+    .feedback {
+      text-align: center; font-size: 1.2rem; font-weight: 600;
+      min-height: 1.75rem; padding: 8px;
+    }
+    .feedback.correct { color: #16a34a; }
+    .feedback.wrong { color: #dc2626; }
+    .controls { display: flex; gap: 12px; margin-top: 16px; }
+    .controls button {
+      flex: 1; min-height: 56px; font-size: 1.1rem; font-weight: 700;
+      border: none; border-radius: 12px; cursor: pointer;
+    }
+    .check-btn { background: #16a34a; color: white; }
+    .check-btn:disabled { opacity: 0.5; }
+    .next-btn { background: #4f46e5; color: white; }
+    .next-btn.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="game-header">
+    <a href="/oyunlar">← Oyunlar</a>
+    <span class="score">Puan: <span id="score">0</span></span>
+    <span style="font-size: .9rem; color: #6b7280;" id="level-badge">Seviye 1</span>
+  </div>
+
+  <div id="playfield">
+    <div id="op-screen" class="start-overlay">
+      <h2>🧮 4 İşlem Ustası</h2>
+      <p>Hangi işlemi çalışalım?</p>
+      <div>
+        <button class="op-btn" data-op="addition">➕ Toplama</button>
+        <button class="op-btn" data-op="subtraction">➖ Çıkarma</button>
+      </div>
+      <div>
+        <button class="op-btn" data-op="multiplication">✖️ Çarpma</button>
+        <button class="op-btn" data-op="division">➗ Bölme</button>
+      </div>
+    </div>
+
+    <div id="game-screen" class="screen hidden">
+      <div id="problem-wrap"></div>
+      <div class="feedback" id="feedback"></div>
+      <div class="controls">
+        <button class="check-btn" id="check-btn">Kontrol Et</button>
+        <button class="next-btn hidden" id="next-btn">Sonraki Soru →</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="keypad" class="keypad hidden">
+    <button class="key" data-digit="1">1</button>
+    <button class="key" data-digit="2">2</button>
+    <button class="key" data-digit="3">3</button>
+    <button class="key" data-digit="4">4</button>
+    <button class="key" data-digit="5">5</button>
+    <button class="key" data-digit="6">6</button>
+    <button class="key" data-digit="7">7</button>
+    <button class="key" data-digit="8">8</button>
+    <button class="key" data-digit="9">9</button>
+    <button class="key" data-digit="0">0</button>
+    <button class="key action" id="del-btn">⌫</button>
+    <button class="key action" id="ok-btn" style="grid-column: span 4;">✓</button>
+  </div>
+
+  <script>
+    const opScreen = document.getElementById("op-screen");
+    const gameScreen = document.getElementById("game-screen");
+    const problemWrap = document.getElementById("problem-wrap");
+    const feedback = document.getElementById("feedback");
+    const checkBtn = document.getElementById("check-btn");
+    const nextBtn = document.getElementById("next-btn");
+    const keypad = document.getElementById("keypad");
+    const scoreEl = document.getElementById("score");
+    const levelBadge = document.getElementById("level-badge");
+
+    let state = {
+      op: null, level: 1, score: 0, correctStreak: 0, wrongStreak: 0,
+      question: null, activeCell: null,
+      // Her işlem için ayrı kutucuk grupları:
+      answerCells: { result: [], carry: [], partial1: [], partial2: [], quotient: [], remainder: [] },
+      answered: false,
+    };
+
+    document.querySelectorAll(".op-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.op = btn.dataset.op;
+        startGame();
+      });
+    });
+
+    function startGame() {
+      opScreen.style.display = "none";
+      gameScreen.classList.remove("hidden");
+      keypad.classList.remove("hidden");
+      state.level = 1; state.score = 0; state.correctStreak = 0; state.wrongStreak = 0;
+      scoreEl.textContent = "0";
+      updateLevelBadge();
+      loadQuestion();
+    }
+
+    function updateLevelBadge() { levelBadge.textContent = "Seviye " + state.level; }
+
+    async function loadQuestion() {
+      feedback.textContent = ""; feedback.className = "feedback";
+      checkBtn.disabled = false; nextBtn.classList.add("hidden");
+      state.answered = false;
+      Object.keys(state.answerCells).forEach(function(k){ state.answerCells[k] = []; });
+
+      const res = await fetch("/oyunlar/4-islem/new", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: state.op, level: state.level }),
+      });
+      state.question = await res.json();
+      renderProblem();
+    }
+
+    function makeAnswerCell(index) {
+      const cell = document.createElement("div");
+      cell.className = "answer-cell";
+      cell.dataset.index = index;
+      cell.dataset.value = "";
+      cell.addEventListener("click", function () { focusCell(cell); });
+      return cell;
+    }
+
+    function makeCarryCell() {
+      const cell = document.createElement("div");
+      cell.className = "carry-cell empty";
+      cell.textContent = "·";
+      cell.dataset.value = "";
+      cell.addEventListener("click", function () { focusCell(cell); });
+      return cell;
+    }
+
+    function renderProblem() {
+      const q = state.question;
+      state.activeCell = null;
+      problemWrap.innerHTML = "";
+
+      if (q.op === "addition" || q.op === "subtraction") {
+        renderAddSub(q);
+      } else if (q.op === "multiplication") {
+        renderMult(q);
+      } else if (q.op === "division") {
+        renderDiv(q);
+      }
+    }
+
+    // ---------- TOPLAMA / ÇIKARMA ----------
+    function renderAddSub(q) {
+      const resultLen = q.result_digits.length;
+      const wrapper = document.createElement("div");
+      wrapper.className = "problem-wrap";
+
+      // Elde (serbest) satırı: resultLen - 1 tane
+      const carryRow = document.createElement("div");
+      carryRow.className = "carry-row";
+      const opSpacer = document.createElement("div");
+      opSpacer.className = "op-cell"; carryRow.appendChild(opSpacer);
+      const carryCount = Math.max(0, resultLen - 1);
+      for (let i = 0; i < carryCount; i++) {
+        const cell = makeCarryCell();
+        carryRow.appendChild(cell);
+        state.answerCells.carry.push(cell);
+      }
+      const trailing = document.createElement("div");
+      trailing.className = "carry-spacer"; carryRow.appendChild(trailing);
+      wrapper.appendChild(carryRow);
+
+      // A
+      const rowA = document.createElement("div");
+      rowA.className = "num-row";
+      const opA = document.createElement("div"); opA.className = "op-cell"; rowA.appendChild(opA);
+      q.a_digits.forEach(function (d) {
+        const c = document.createElement("div"); c.className = "digit-cell"; c.textContent = d; rowA.appendChild(c);
+      });
+      wrapper.appendChild(rowA);
+
+      // B
+      const rowB = document.createElement("div");
+      rowB.className = "num-row";
+      const opB = document.createElement("div"); opB.className = "op-cell";
+      opB.textContent = q.op === "addition" ? "+" : "−"; rowB.appendChild(opB);
+      q.b_digits.forEach(function (d) {
+        const c = document.createElement("div"); c.className = "digit-cell"; c.textContent = d; rowB.appendChild(c);
+      });
+      wrapper.appendChild(rowB);
+
+      // Line
+      const line = document.createElement("div"); line.className = "line"; wrapper.appendChild(line);
+
+      // Result
+      const rowR = document.createElement("div");
+      rowR.className = "num-row";
+      const opR = document.createElement("div"); opR.className = "op-cell"; rowR.appendChild(opR);
+      for (let i = 0; i < resultLen; i++) {
+        const cell = makeAnswerCell(i);
+        rowR.appendChild(cell);
+        state.answerCells.result.push(cell);
+      }
+      wrapper.appendChild(rowR);
+      problemWrap.appendChild(wrapper);
+      focusCell(state.answerCells.result[state.answerCells.result.length - 1]);
+    }
+
+    // ---------- ÇARPMA ----------
+    function renderMult(q) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "problem-wrap";
+
+      const aStr = String(q.a);
+      const bStr = String(q.b);
+      const totalStr = String(q.answer);
+      
+      // Aşamaların uzunlukları
+      const aLen = aStr.length;
+      const bLen = bStr.length;
+      const resLen = totalStr.length;
+
+      // Kısmi çarpımlar:
+      const p1Val = q.a * (q.b % 10);              // a * birler
+      const p2Val = q.a * Math.floor(q.b / 10);    // a * onlar (×10 yok, sıfır kaydırma ile boş bırakılacak)
+      const p1Str = String(p1Val);
+      const p2Str = String(p2Val);
+
+      // Genişlik: en uzun kısmi satır kadar. Sonuç daha uzun olabilir.
+      const maxLen = Math.max(resLen, p1Str.length, p2Str.length + 1);
+
+      function makeSpacers(count) {
+        const out = [];
+        for (let i = 0; i < count; i++) {
+          const s = document.createElement("div");
+          s.className = "digit-cell";
+          s.style.visibility = "hidden";
+          out.push(s);
+        }
+        return out;
+      }
+
+      // 1. satır: a (sağa hizalı)
+      const rowA = document.createElement("div"); rowA.className = "num-row";
+      const opA = document.createElement("div"); opA.className = "op-cell";
+      rowA.appendChild(opA);
+      for (let i = 0; i < maxLen - aLen; i++) rowA.appendChild(makeSpacers(1)[0]);
+      aStr.split("").forEach(function (d) {
+        const c = document.createElement("div"); c.className = "digit-cell"; c.textContent = d; rowA.appendChild(c);
+      });
+      wrapper.appendChild(rowA);
+
+      // 2. satır: b (×) sağa hizalı
+      const rowB = document.createElement("div"); rowB.className = "num-row";
+      const opB = document.createElement("div"); opB.className = "op-cell"; opB.textContent = "×";
+      rowB.appendChild(opB);
+      for (let i = 0; i < maxLen - bLen; i++) rowB.appendChild(makeSpacers(1)[0]);
+      bStr.split("").forEach(function (d) {
+        const c = document.createElement("div"); c.className = "digit-cell"; c.textContent = d; rowB.appendChild(c);
+      });
+      wrapper.appendChild(rowB);
+
+      // çizgi
+      const line1 = document.createElement("div"); line1.className = "line"; wrapper.appendChild(line1);
+
+      // 3. satır: partial1 (a * birler) sağa hizalı
+      const rowP1 = document.createElement("div"); rowP1.className = "num-row";
+      const opP1 = document.createElement("div"); opP1.className = "op-cell";
+      rowP1.appendChild(opP1);
+      for (let i = 0; i < maxLen - p1Str.length; i++) rowP1.appendChild(makeSpacers(1)[0]);
+      for (let i = 0; i < p1Str.length; i++) {
+        const cell = makeAnswerCell(i);
+        rowP1.appendChild(cell);
+        state.answerCells.partial1.push(cell);
+      }
+      wrapper.appendChild(rowP1);
+
+      // 4. satır: partial2 (a * onlar) bir sıfır sağda → sağda boşluk var
+      const rowP2 = document.createElement("div"); rowP2.className = "num-row";
+      const opP2 = document.createElement("div"); opP2.className = "op-cell";
+      rowP2.appendChild(opP2);
+      // p2Str uzunluğu kadar kutucuk, sağda 1 sıfır kayması için sağda boş
+      const rightShift = 1;
+      const leftPad = maxLen - p2Str.length - rightShift;
+      for (let i = 0; i < leftPad; i++) rowP2.appendChild(makeSpacers(1)[0]);
+      for (let i = 0; i < p2Str.length; i++) {
+        const cell = makeAnswerCell(i);
+        rowP2.appendChild(cell);
+        state.answerCells.partial2.push(cell);
+      }
+      // Sağdaki kayma boşluğu
+      for (let i = 0; i < rightShift; i++) rowP2.appendChild(makeSpacers(1)[0]);
+      wrapper.appendChild(rowP2);
+
+      // çizgi
+      const line2 = document.createElement("div"); line2.className = "line"; wrapper.appendChild(line2);
+
+      // 5. satır: sonuç
+      const rowR = document.createElement("div"); rowR.className = "num-row";
+      const opR = document.createElement("div"); opR.className = "op-cell";
+      rowR.appendChild(opR);
+      for (let i = 0; i < maxLen - resLen; i++) rowR.appendChild(makeSpacers(1)[0]);
+      for (let i = 0; i < resLen; i++) {
+        const cell = makeAnswerCell(i);
+        rowR.appendChild(cell);
+        state.answerCells.result.push(cell);
+      }
+      wrapper.appendChild(rowR);
+      problemWrap.appendChild(wrapper);
+
+      // İlk odak: sonuç satırının EN SAĞDAKİ kutucuğu
+      focusCell(state.answerCells.result[state.answerCells.result.length - 1]);
+    }
+
+    // ---------- BÖLME ----------
+    function renderDiv(q) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "problem-wrap";
+      // Bu görünümde problem-wrap'in sağa hizalaması uygun değil, ortalayalım
+      wrapper.style.alignItems = "center";
+
+      const container = document.createElement("div");
+      container.style.cssText = "display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 2rem; font-weight: 700; font-family: 'Courier New', monospace;";
+
+      // Bölünen
+      const dividendEl = document.createElement("span");
+      dividendEl.textContent = q.dividend;
+      container.appendChild(dividendEl);
+
+      // ÷ işareti
+      const opEl = document.createElement("span");
+      opEl.textContent = "÷";
+      opEl.style.cssText = "color: #4f46e5;";
+      container.appendChild(opEl);
+
+      // Bölen
+      const divisorEl = document.createElement("span");
+      divisorEl.textContent = q.divisor;
+      container.appendChild(divisorEl);
+
+      // = işareti
+      const eqEl = document.createElement("span");
+      eqEl.textContent = "=";
+      eqEl.style.cssText = "color: #4f46e5;";
+      container.appendChild(eqEl);
+
+      // Bölüm kutucukları
+      const quotientLen = q.quotient_digits.length;
+      for (let i = 0; i < quotientLen; i++) {
+        const cell = makeAnswerCell(i);
+        container.appendChild(cell);
+        state.answerCells.quotient.push(cell);
+      }
+
+      // Kalan etiketi ve kutucuğu (her zaman gösterelim, çocuk 0 yazabilir)
+      const remLabel = document.createElement("span");
+      remLabel.textContent = "Kalan:";
+      remLabel.style.cssText = "font-size: 1.1rem; font-weight: 600; color: #6b7280; margin-left: 16px;";
+      container.appendChild(remLabel);
+
+      const remainderLen = q.remainder === 0 ? 1 : String(q.remainder).length;
+      for (let i = 0; i < remainderLen; i++) {
+        const cell = makeAnswerCell(i);
+        container.appendChild(cell);
+        state.answerCells.remainder.push(cell);
+      }
+
+      wrapper.appendChild(container);
+      problemWrap.appendChild(wrapper);
+
+      // İlk odak: bölümün EN SAĞDAKİ kutucuğu (sağdan sola yazma)
+      focusCell(state.answerCells.quotient[state.answerCells.quotient.length - 1]);
+    }
+
+    // ---------- KLAVYE VE ODAK ----------
+    function focusCell(cell) {
+      if (state.answered) return;
+      if (state.activeCell) state.activeCell.classList.remove("active");
+      state.activeCell = cell;
+      cell.classList.add("active");
+    }
+
+    function allCellsOrdered() {
+      // Kullanıcı sırayla doldurur: once quotient (varsa), sonra partial1/partial2, sonra result
+      const keys = ["quotient", "partial1", "partial2", "result", "remainder", "carry"];
+      // Aslında bizim öncelik sıramız: bölme → quotient, remainder; çarpma → partial1, partial2, result;
+      // toplama/çıkarma → result + carry
+      return keys.flatMap(function (k) { return state.answerCells[k] || []; });
+    }
+
+    function typeDigit(d) {
+      if (!state.activeCell || state.answered) return;
+      state.activeCell.textContent = d;
+      state.activeCell.dataset.value = d;
+      state.activeCell.classList.add("filled");
+      state.activeCell.classList.remove("wrong", "correct", "empty");
+
+      // Sadece kendi grubunun içinde SOLDAKİ hücreye geç (sağdan sola)
+      let group = null;
+      Object.keys(state.answerCells).forEach(function (k) {
+        if (state.answerCells[k].indexOf(state.activeCell) !== -1) group = k;
+      });
+      if (!group) return;
+      const arr = state.answerCells[group];
+      const idx = arr.indexOf(state.activeCell);
+      // Sağdan sola: idx - 1
+      if (idx > 0) focusCell(arr[idx - 1]);
+    }
+
+    function deleteDigit() {
+      if (!state.activeCell || state.answered) return;
+      state.activeCell.textContent = "";
+      state.activeCell.dataset.value = "";
+      state.activeCell.classList.remove("filled", "wrong", "correct");
+      if (state.activeCell.classList.contains("carry-cell")) {
+        state.activeCell.textContent = "·";
+        state.activeCell.classList.add("empty");
+      }
+    }
+
+    document.querySelectorAll(".key[data-digit]").forEach(function (btn) {
+      btn.addEventListener("click", function () { typeDigit(btn.dataset.digit); });
+    });
+    document.getElementById("del-btn").addEventListener("click", deleteDigit);
+    document.getElementById("ok-btn").addEventListener("click", function () {
+      let group = null;
+      Object.keys(state.answerCells).forEach(function (k) {
+        if (state.answerCells[k].indexOf(state.activeCell) !== -1) group = k;
+      });
+      if (!group) return;
+      const arr = state.answerCells[group];
+      const idx = arr.indexOf(state.activeCell);
+      if (idx > 0) focusCell(arr[idx - 1]);  // sola
+    });
+
+    // ---------- KONTROL ----------
+    checkBtn.addEventListener("click", async function () {
+      if (state.answered) return;
+
+      function valOf(cell) { return cell.dataset.value === "" ? null : parseInt(cell.dataset.value); }
+
+      const payload = { op: state.op };
+      const q = state.question;
+
+      if (state.op === "addition" || state.op === "subtraction") {
+        payload.a = q.a; payload.b = q.b;
+        const result = state.answerCells.result.map(valOf);
+        if (result.includes(null)) {
+          feedback.textContent = "Lütfen tüm sonuç kutucuklarını doldur.";
+          feedback.className = "feedback wrong";
+          return;
+        }
+        payload.given = { result: result };
+      } else if (state.op === "multiplication") {
+        payload.a = q.a; payload.b = q.b;
+        const p1 = state.answerCells.partial1.map(valOf);
+        const p2 = state.answerCells.partial2.map(valOf);
+        const res = state.answerCells.result.map(valOf);
+        if (p1.includes(null) || p2.includes(null) || res.includes(null)) {
+          feedback.textContent = "Lütfen tüm kutucukları doldur.";
+          feedback.className = "feedback wrong";
+          return;
+        }
+        payload.given = { partial1: p1, partial2: p2, result: res };
+      } else if (state.op === "division") {
+        payload.dividend = q.dividend; payload.divisor = q.divisor;
+        const qq = state.answerCells.quotient.map(valOf);
+        const rr = state.answerCells.remainder.map(valOf);
+        if (qq.includes(null) || rr.includes(null)) {
+          feedback.textContent = "Lütfen bölümü ve kalanı doldur.";
+          feedback.className = "feedback wrong";
+          return;
+        }
+        payload.given = { quotient: qq, remainder: rr };
+      }
+
+      const res = await fetch("/oyunlar/4-islem/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      if (data.status === "incomplete") {
+        feedback.textContent = data.message;
+        feedback.className = "feedback wrong";
+        return;
+      }
+
+      // Sonuç kutucuklarını işaretle
+      function mark(cells, correctArr) {
+        cells.forEach(function (cell, i) {
+          cell.classList.remove("wrong", "correct");
+          if (correctArr && i < correctArr.length) {
+            if (correctArr[i]) cell.classList.add("correct");
+            else cell.classList.add("wrong");
+          }
+        });
+      }
+
+      if (state.op === "addition" || state.op === "subtraction") {
+        mark(state.answerCells.result, data.per_digit_correct);
+        // Eldeler serbest, işaretleme yok
+      } else if (state.op === "multiplication") {
+        mark(state.answerCells.partial1, data.partial1_correct);
+        mark(state.answerCells.partial2, data.partial2_correct);
+        mark(state.answerCells.result, data.result_correct);
+      } else if (state.op === "division") {
+        mark(state.answerCells.quotient, data.quotient_correct);
+        mark(state.answerCells.remainder, data.remainder_correct);
+      }
+
+      if (data.correct) {
+        state.answered = true;
+        state.score += 10;
+        scoreEl.textContent = state.score;
+        feedback.textContent = "🎉 Doğru! +10 puan";
+        feedback.className = "feedback correct";
+        checkBtn.disabled = true;
+        nextBtn.classList.remove("hidden");
+        state.correctStreak++; state.wrongStreak = 0;
+        if (state.correctStreak >= 5 && state.level < 3) {
+          state.level++; state.correctStreak = 0; updateLevelBadge();
+        }
+      } else {
+        feedback.textContent = "❌ Bazı kutucuklar yanlış. Bir daha kontrol et.";
+        feedback.className = "feedback wrong";
+        state.wrongStreak++; state.correctStreak = 0;
+        if (state.wrongStreak >= 3 && state.level > 1) {
+          state.level--; state.wrongStreak = 0; updateLevelBadge();
+        }
+      }
+    });
+
+    nextBtn.addEventListener("click", loadQuestion);
+  </script>
+</body>
+</html>

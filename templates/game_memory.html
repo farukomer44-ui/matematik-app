@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hafıza Kartları</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .memory-info { text-align: center; margin-bottom: 16px; font-size: 1.1rem; }
+    .memory-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      max-width: 560px;
+      margin: 0 auto;
+    }
+    .mem-card {
+      aspect-ratio: 1;
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: white;
+      cursor: pointer;
+      user-select: none;
+      transition: transform .2s, background .3s;
+      touch-action: manipulation;
+    }
+    .mem-card.flipped {
+      background: #fff;
+      color: #1f2937;
+      border: 2px solid #4f46e5;
+      transform: scale(1.02);
+    }
+    .mem-card.matched {
+      background: #dcfce7;
+      color: #15803d;
+      border: 2px solid #16a34a;
+      cursor: default;
+      pointer-events: none;
+    }
+    .mem-card:active:not(.matched):not(.flipped) {
+      transform: scale(0.95);
+    }
+    .restart-btn {
+      display: block;
+      margin: 24px auto 0;
+      padding: 12px 24px;
+      font-size: 1rem;
+      background: #4f46e5;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .win-msg {
+      text-align: center;
+      font-size: 1.5rem;
+      color: #16a34a;
+      font-weight: 700;
+      margin-top: 16px;
+      min-height: 2rem;
+    }
+    @media (max-width: 500px) {
+      .mem-card { font-size: 1.1rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="practice-header">
+      <a href="/oyunlar" class="back">← Oyunlar</a>
+      <span class="topic-title">Hafıza Kartları</span>
+      <span id="stats" class="badge">0 / 8 eşleşme</span>
+    </header>
+
+    <p class="memory-info">Aynı sonucu veren kartları eşleştir!</p>
+
+    <div id="grid" class="memory-grid"></div>
+    <div id="win-msg" class="win-msg"></div>
+    <button class="restart-btn" onclick="startGame()">Yeniden Başla</button>
+  </main>
+
+  <script>
+    const PAIRS = [
+      { q: "3 + 5", a: "8" },
+      { q: "7 + 6", a: "13" },
+      { q: "9 + 4", a: "13" },
+      { q: "10 + 7", a: "17" },
+      { q: "6 + 6", a: "12" },
+      { q: "8 + 9", a: "17" },
+      { q: "5 + 5", a: "10" },
+      { q: "4 + 8", a: "12" },
+    ];
+
+    let cards = [];
+    let flipped = [];
+    let matched = 0;
+    let lock = false;
+
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function startGame() {
+      matched = 0;
+      flipped = [];
+      lock = false;
+      document.getElementById("win-msg").textContent = "";
+      document.getElementById("stats").textContent = `0 / ${PAIRS.length} eşleşme`;
+
+      cards = [];
+      PAIRS.forEach((p, idx) => {
+        cards.push({ id: idx, label: p.q, type: "q" });
+        cards.push({ id: idx, label: p.a, type: "a" });
+      });
+      shuffle(cards);
+
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      cards.forEach((c, i) => {
+        const div = document.createElement("div");
+        div.className = "mem-card";
+        div.dataset.index = i;
+        div.dataset.id = c.id;
+        div.dataset.type = c.type;
+        div.dataset.label = c.label;
+        div.textContent = "";
+        div.addEventListener("click", () => flipCard(div));
+        grid.appendChild(div);
+      });
+    }
+
+    function flipCard(div) {
+      if (lock || div.classList.contains("flipped") || div.classList.contains("matched")) return;
+      div.classList.add("flipped");
+      div.textContent = div.dataset.label;
+      flipped.push(div);
+
+      if (flipped.length === 2) {
+        lock = true;
+        const [a, b] = flipped;
+        if (a.dataset.id === b.dataset.id && a.dataset.type !== b.dataset.type) {
+          setTimeout(() => {
+            a.classList.add("matched");
+            b.classList.add("matched");
+            matched++;
+            document.getElementById("stats").textContent = `${matched} / ${PAIRS.length} eşleşme`;
+            if (matched === PAIRS.length) {
+              document.getElementById("win-msg").textContent = "🎉 Tebrikler, hepsini eşleştirdin!";
+            }
+            flipped = [];
+            lock = false;
+          }, 400);
+        } else {
+          setTimeout(() => {
+            a.classList.remove("flipped");
+            b.classList.remove("flipped");
+            a.textContent = "";
+            b.textContent = "";
+            flipped = [];
+            lock = false;
+          }, 800);
+        }
+      }
+    }
+
+    startGame();
+  </script>
+</body>
+</html>
