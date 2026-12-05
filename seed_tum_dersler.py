@@ -116,4 +116,17 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+# Dosyanın en altını şu şekilde değiştirin:
+def seed_all():
+    """Uygulama başlarken çağrılacak fonksiyon."""
+    with app.app_context():
+        # Eğer veritabanında hiç ders yoksa seed et
+        from models import Subject
+        if Subject.query.count() == 0:
+            run()
+            print("Veritabanı otomatik olarak dolduruldu.")
+        else:
+            print("Veritabanı zaten dolu, seed atlanıyor.")
+
+if __name__ == "__main__":
+    seed_all()

@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 from flask import Flask, render_template, jsonify, send_from_directory
 import os
+from seed_tum_dersler import seed_all
 from models import db, Subject, Topic, Progress
 
 load_dotenv()
@@ -24,6 +25,7 @@ db.init_app(app)
 
 with app.app_context():
     db.create_all()
+    seed_all()
     # Rozetleri hazırla
     from services.achievements import seed_badges
     seed_badges()
