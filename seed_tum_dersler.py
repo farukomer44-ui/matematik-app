@@ -114,10 +114,6 @@ def run():
         db.session.commit()
         print("Tüm dersler ve sorular başarıyla yüklendi!")
 
-
-if __name__ == "__main__":
-# ... (üstteki PROBLEMS listesi ve run() fonksiyonu aynı kalacak) ...
-
 # Dosyanın en altına eklenecek kısım:
 def seed_all():
     """Uygulama başlarken çağrılacak fonksiyon."""
